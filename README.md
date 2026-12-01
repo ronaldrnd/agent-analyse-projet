@@ -24,13 +24,13 @@ cp .env.example .env.local   # puis remplir
 pnpm dev                     # http://localhost:3000
 ```
 
-Sans clé API, l'agent est masqué et le formulaire reste utilisable seul. Sans réglages SMTP, la demande n'est pas envoyée et la page le dit.
+L'agent ne s'allume que si `AGENT_ENABLED=1` et qu'une clé API est présente. Sinon il est masqué et le formulaire reste utilisable seul. Sans réglages SMTP, la demande n'est pas envoyée et la page le dit.
 
 ## L'essayer sans clé API
 
 ```bash
 node scripts/mock-claude.mjs
-ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:3999 pnpm dev
+AGENT_ENABLED=1 ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:3999 pnpm dev
 ```
 
 `mock-claude.mjs` remplace l'API Claude par une réponse fixe, envoyée au fil de l'eau comme la vraie. On voit ainsi que le streaming, les limites et l'interface fonctionnent. Cela ne dit rien de la qualité des réponses du vrai modèle.
@@ -40,6 +40,7 @@ ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:3999 pnpm dev
 | Fichier | Rôle |
 | --- | --- |
 | `src/app/api/agent/route.ts` | Vérifie la demande, appelle l'API Claude et renvoie la réponse au fil de l'eau. |
+| `src/lib/agent-config.ts` | L'interrupteur de l'agent. Une clé seule ne l'allume pas. |
 | `src/lib/agent-prompt.ts` | Les consignes de l'agent et ses messages de repli. |
 | `src/content/agent-facts.ts` | Ce que l'agent a le droit de savoir. À remplacer par vos services et vos projets. |
 | `src/lib/rate-limit.ts` | Le plafond de demandes par adresse IP et le contrôle de l'origine. |
@@ -50,7 +51,7 @@ ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:3999 pnpm dev
 ## Tests
 
 ```bash
-pnpm test         # plafond de demandes et contrôle de l'origine
+pnpm test         # plafond de demandes, contrôle de l'origine, interrupteur de l'agent
 pnpm typecheck
 pnpm lint
 ```
@@ -59,8 +60,8 @@ Le parcours complet se teste dans un navigateur, avec l'API simulée :
 
 ```bash
 node scripts/mock-claude.mjs
-ANTHROPIC_API_KEY=test pnpm build
-ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:3999 pnpm start -p 3211
+AGENT_ENABLED=1 ANTHROPIC_API_KEY=test pnpm build
+AGENT_ENABLED=1 ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:3999 pnpm start -p 3211
 node scripts/check-intake.mjs
 ```
 
@@ -69,7 +70,8 @@ node scripts/check-intake.mjs
 - Le compteur de demandes vit en mémoire dans le processus du serveur. Sur un hébergement sans serveur permanent, chaque instance a le sien. C'est une première barrière. La vraie protection reste un plafond de dépense sur la clé API.
 - Le modèle par défaut est `claude-opus-5-5`. La variable `AGENT_MODEL` permet d'en choisir un autre.
 - Si le modèle par défaut décline une demande, l'API la relance sur un modèle de repli. Ce repli n'est demandé qu'avec le modèle par défaut.
-- La présence de la clé est lue à la construction du site. Après avoir ajouté une clé, relancer `pnpm build`.
+- L'interrupteur et la clé sont lus à la construction du site. Après un changement, relancer `pnpm build`.
+- Pourquoi un interrupteur en plus de la clé : certains hébergeurs ajoutent leur propre clé Claude à chaque site, facturée sur le compte. Sans interrupteur, l'agent s'allumerait sans que personne l'ait décidé.
 
 ## Licence
 

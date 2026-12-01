@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { agentFacts } from "@/content/agent-facts";
+import { isAgentEnabled } from "@/lib/agent-config";
 import { agentMessages, buildSystemPrompt } from "@/lib/agent-prompt";
 import { hasLocale, type Locale } from "@/lib/i18n";
 import { clientIp, rateLimit, sameOrigin } from "@/lib/rate-limit";
@@ -34,7 +35,7 @@ const json = (body: unknown, status: number, headers?: Record<string, string>) =
   Response.json(body, { status, headers });
 
 export async function POST(request: Request) {
-  if (!process.env.ANTHROPIC_API_KEY) return json({ error: "not_configured" }, 503);
+  if (!isAgentEnabled()) return json({ error: "not_configured" }, 503);
   if (!sameOrigin(request)) return json({ error: "forbidden" }, 403);
 
   const ip = clientIp(request);

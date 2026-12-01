@@ -2,7 +2,7 @@
 // It answers every request with a fixed, clearly labelled reply, streamed like the real API.
 //
 //   node scripts/mock-claude.mjs            (listens on http://127.0.0.1:3999)
-//   ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:3999 pnpm start -p 3211
+//   AGENT_ENABLED=1 ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://127.0.0.1:3999 pnpm start -p 3211
 //
 // It proves that streaming, limits and the interface work. It says nothing
 // about the quality of the real model's answers.
