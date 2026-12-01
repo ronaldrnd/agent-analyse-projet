@@ -14,7 +14,7 @@ const MIN_DESCRIPTION = 40;
 /**
  * The visitor describes a project, the agent answers with a short preview,
  * then the request is sent to Ronald with the whole exchange attached.
- * Without an API key on the server, only the form is shown.
+ * When the agent is switched off, only the form is shown.
  */
 export function ProjectIntake({ lang, agentEnabled }: { lang: Locale; agentEnabled: boolean }) {
   const [description, setDescription] = useState("");

@@ -2,15 +2,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProjectIntake } from "@/components/forms/ProjectIntake";
 import { intake } from "@/content/site";
-import { isAgentEnabled } from "@/lib/agent-config";
+import { isAgentSwitchedOn } from "@/lib/agent-config";
 import { hasLocale, otherLocale } from "@/lib/i18n";
 
 export default async function Page({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
 
-  // When the agent is not switched on, or has no API key, it is hidden and only the form remains.
-  const agentEnabled = isAgentEnabled();
+  // When the agent is not switched on, it is hidden and only the form remains.
+  // Whether the server has a key is checked on each request.
+  const agentEnabled = isAgentSwitchedOn();
 
   return (
     <main className="mx-auto w-full max-w-6xl px-5 py-12 sm:px-8 lg:py-20">

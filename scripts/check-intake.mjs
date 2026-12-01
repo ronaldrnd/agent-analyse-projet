@@ -1,5 +1,5 @@
 // Smoke test of the project form and its agent, in a real browser.
-// Run it against a server that uses scripts/mock-claude.mjs so no token is spent:
+// Run it against a server that uses scripts/mock-openai.mjs so no token is spent:
 //
 //   BASE_URL=http://localhost:3211 node scripts/check-intake.mjs
 import { chromium } from "playwright";

@@ -2,7 +2,7 @@
   "name": "agent-analyse-projet",
   "version": "0.1.0",
   "private": true,
-  "description": "Un visiteur décrit son projet, un agent fondé sur Claude lui répond en quelques phrases, puis la demande part par email.",
+  "description": "Un visiteur décrit son projet, un agent fondé sur un modèle d'OpenAI lui répond en quelques phrases, puis la demande part par email.",
   "license": "MIT",
   "scripts": {
     "dev": "next dev",
@@ -13,9 +13,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
     "next": "16.4.6",
     "nodemailer": "^10.6.1",
+    "openai": "^7.66.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

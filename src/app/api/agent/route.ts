@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import { agentFacts } from "@/content/agent-facts";
 import { isAgentEnabled } from "@/lib/agent-config";
 import { agentMessages, buildSystemPrompt } from "@/lib/agent-prompt";
@@ -8,8 +8,12 @@ import { clientIp, rateLimit, sameOrigin } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const DEFAULT_MODEL = "claude-opus-5-5";
-const MODEL = process.env.AGENT_MODEL || DEFAULT_MODEL;
+const MODEL = process.env.AGENT_MODEL || "gpt-6-luna";
+
+// The address of the API is written here on purpose. A host that adds an
+// OPENAI_BASE_URL of its own to the site must not reroute the visitor's text.
+// AGENT_BASE_URL is for tests, see scripts/mock-openai.mjs.
+const BASE_URL = process.env.AGENT_BASE_URL || "https://api.openai.com/v1";
 
 const MAX_TURNS = 9; // five visitor messages and the four replies between them
 const MAX_CHARS = 2000;
@@ -58,52 +62,63 @@ export async function POST(request: Request) {
   if (!turns) return json({ error: "invalid_messages" }, 400);
   const lang: Locale = typeof rawLang === "string" && hasLocale(rawLang) ? rawLang : "fr";
 
-  const client = new Anthropic();
-  const stream = client.beta.messages.stream({
-    model: MODEL,
-    // Room for the model's own reasoning. The reply itself is kept short by the prompt.
-    max_tokens: 4096,
-    output_config: { effort: "low" },
-    system: [{ type: "text", text: buildSystemPrompt(lang, agentFacts), cache_control: { type: "ephemeral" } }],
-    messages: turns,
-    // If the default model declines a request, the API retries it on a fallback model.
-    ...(MODEL === DEFAULT_MODEL
-      ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
-      : {}),
-  });
-
+  const client = new OpenAI({ baseURL: BASE_URL });
+  const abort = new AbortController();
   const encoder = new TextEncoder();
+
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       let sent = false;
+      let refused = false;
       try {
+        const stream = await client.responses.create(
+          {
+            model: MODEL,
+            // The instructions go first, as a developer message, so the API can cache them.
+            input: [{ role: "developer", content: buildSystemPrompt(lang, agentFacts) }, ...turns],
+            reasoning: { effort: "low" },
+            // Room for the model's own reasoning. The reply itself is kept short by the prompt.
+            max_output_tokens: 4096,
+            // The visitor's text is not kept on the API's side once the reply is written.
+            store: false,
+            stream: true,
+          },
+          { signal: abort.signal },
+        );
+
         for await (const event of stream) {
-          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-            controller.enqueue(encoder.encode(event.delta.text));
+          if (event.type === "response.output_text.delta") {
+            controller.enqueue(encoder.encode(event.delta));
             sent = true;
+          } else if (event.type === "response.refusal.done") {
+            refused = true;
+          } else if (event.type === "response.incomplete") {
+            refused ||= event.response.incomplete_details?.reason === "content_filter";
+          } else if (event.type === "response.failed") {
+            throw new Error(event.response.error?.message ?? "the response failed");
+          } else if (event.type === "error") {
+            throw new Error(event.message);
           }
         }
-        const final = await stream.finalMessage();
-        if (final.stop_reason === "refusal" && !sent) {
-          controller.enqueue(encoder.encode(agentMessages.refusal[lang]));
-        }
+        if (refused && !sent) controller.enqueue(encoder.encode(agentMessages.refusal[lang]));
       } catch (error) {
-        if (error instanceof Anthropic.AuthenticationError) {
+        if (abort.signal.aborted) return; // the visitor left, there is nobody to answer
+        if (error instanceof OpenAI.AuthenticationError) {
           console.error("[agent] the API key was rejected");
-        } else if (error instanceof Anthropic.RateLimitError) {
-          console.error("[agent] rate limited by the API");
-        } else if (error instanceof Anthropic.APIError) {
+        } else if (error instanceof OpenAI.RateLimitError) {
+          console.error("[agent] rate limited by the API, or out of credit");
+        } else if (error instanceof OpenAI.APIError) {
           console.error(`[agent] API error ${error.status}: ${error.message}`);
         } else {
           console.error("[agent] stream failed", error);
         }
         controller.enqueue(encoder.encode((sent ? "\n\n" : "") + agentMessages.failure[lang]));
       } finally {
-        controller.close();
+        if (!abort.signal.aborted) controller.close();
       }
     },
     cancel() {
-      stream.abort();
+      abort.abort();
     },
   });
 
